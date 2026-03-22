@@ -97,7 +97,7 @@ export default class TimekeepPlugin extends Plugin {
 
 		this.addSettingTab(new TimekeepSettingsTab(this.app, this));
 
-		this.registerMarkdownCodeBlockProcessor(
+		const registered = this.registerMarkdownCodeBlockProcessor(
 			"timekeep",
 			(
 				source: string,
@@ -118,6 +118,8 @@ export default class TimekeepPlugin extends Plugin {
 				);
 			}
 		);
+		// Increase the priority for the post processor (lower means first)
+        registered.sortOrder = -100;
 
 		this.addCommand({
 			id: `insert`,
