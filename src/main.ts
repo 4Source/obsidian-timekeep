@@ -26,6 +26,7 @@ import {
 	PluginManifest,
 	App as ObsidianApp,
 	MarkdownPostProcessorContext,
+	setIcon,
 } from "obsidian";
 
 import { CustomOutputFormat } from "./output";
@@ -100,6 +101,77 @@ export default class TimekeepPlugin extends Plugin {
 		this.settingsStore.setState(loadedSettings);
 
 		this.addSettingTab(new TimekeepSettingsTab(this.app, this));
+
+		this.registerMarkdownCodeBlockProcessor('csv', (source, el, ctx) => {
+			const containerEl = el.createEl('div', { cls: 'timekeep-container' });
+			const timerEl = containerEl.createEl('div', { cls: 'timekeep-timers' }).createEl('div', { cls: 'timekeep-timer+' })
+			timerEl.createEl('span', { cls: 'timekeep-timer-value', text: '30s' })
+			timerEl.createEl('span', { cls: 'timekeep-timer-value-small', text: '0.01' })
+			timerEl.createEl('span', { text: 'Total' })
+
+			const startAreaEl = containerEl.createEl('div').createEl('form', { cls: 'timekeep-start-area' });
+			const nameEl = startAreaEl.createEl('div', { cls: 'timekeep-name-wrapper' })
+			nameEl.createEl('label', { text: 'Block Name:' })
+			nameEl.createEl('input', { cls: 'timekeep-name', placeholder: 'Example Block', type: 'text', attr: { id: 'timekeepBlockName' } })
+			const startButtonEl = startAreaEl.createEl('button', { cls: 'timekeep-start' });
+			setIcon(startButtonEl.createEl('div', { attr: { style: 'display: inline-block; line-height: 1; padding: 0px; margin: 0px;' } }), 'play')
+			this.registerDomEvent(startButtonEl, 'click', async (ev) => {
+				ev.preventDefault();
+				ev.stopPropagation();
+
+				const fileSourcePath = ctx.sourcePath;
+				const sectionInfo = ctx.getSectionInfo(el);
+
+				// Ensure we actually have a section to write to
+				if (sectionInfo === null)
+					throw new Error("Section to write did not exist");
+
+				const file = this.app.vault.getFileByPath(fileSourcePath);
+
+				// Ensure the file still exists
+				if (file === null) throw new Error("File no longer exists");
+
+				// Replace the stored timekeep block with the new one
+				await this.app.vault.process(file, (data) => {
+					
+					const timekeepJSON = `"Block 15","2026-03-22T19:27:33.564Z","2026-03-22T19:27:35.829Z","null"`;
+					const contentStart = sectionInfo.lineStart + 1;
+					const contentLength = sectionInfo.lineEnd - contentStart;
+					const lines = data.split("\n");
+					lines.splice(contentStart + contentLength, 0, timekeepJSON)
+					return lines.join("\n");
+				});
+			});
+
+			const tableEl = containerEl.createEl('div', { attr: { style: "max-height: 600px; overflow-y: auto;" } }).createEl('table', { cls: "timekeep-table" });
+			const tableHeadEl = tableEl.createEl('thead', { cls: "timekeep-table-head" }).createEl('tr');
+			tableHeadEl.createEl('th', { text: 'Block' });
+			tableHeadEl.createEl('th', { text: 'Start time' });
+			tableHeadEl.createEl('th', { text: 'End time' });
+			tableHeadEl.createEl('th', { text: 'Duration' });
+			tableHeadEl.createEl('th', { text: 'Actions' });
+			const tableBodyEl = tableEl.createEl('tbody');
+			const rows = source.split('\n').filter((row) => row.length > 0);
+			for (let i = 0; i < rows.length; i++) {
+				const cols = rows[i].split(',');
+
+				const rowEl = tableBodyEl.createEl('tr', { cls: 'timekeep-row' });
+
+				rowEl.createEl('td', { cls: 'timekeep-col timekeep-col--name', attr: { style: "padding-left: 15px;" } }).createEl('span', { cls: 'timekeep-entry-name', title: cols[0] }).createEl('span', { text: cols[0] })
+				rowEl.createEl('td', { cls: 'timekeep-col timekeep-col--time' }).createEl('span', { cls: 'timekeep-time', text: cols[1] })
+				rowEl.createEl('td', { cls: 'timekeep-col timekeep-col--time' }).createEl('span', { cls: 'timekeep-time', text: cols[2] })
+				rowEl.createEl('td', { cls: 'timekeep-col timekeep-col--duration' }).createEl('span', { cls: 'timekeep-time', text: cols[3] })
+				const rowActionsEl = rowEl.createEl('td', { cls: 'timekeep-col timekeep-col--actions' }).createEl('div', { cls: 'timekeep-actions-wrapper' })
+				setIcon(rowActionsEl.createEl('button', { cls: "timekeep-action" }).createEl('div', { attr: { style: 'display: inline-block; line-height: 1; padding: 0px; margin: 0px;' } }), 'play')
+				setIcon(rowActionsEl.createEl('button', { cls: "timekeep-action" }).createEl('div', { attr: { style: 'display: inline-block; line-height: 1; padding: 0px; margin: 0px;' } }), 'edit')
+			}
+
+			const actionsEl = containerEl.createEl('div', { cls: 'timekeep-actions' });
+			actionsEl.createEl('button', { text: 'Copy Markdown' })
+			actionsEl.createEl('button', { text: 'Copy CSV' })
+			actionsEl.createEl('button', { text: 'Copy JSON' })
+			actionsEl.createEl('button', { text: 'Save PDF' })
+		});
 
 		this.registerMarkdownCodeBlockProcessor(
 			"timekeep",
